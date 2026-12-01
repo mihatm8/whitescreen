@@ -30,7 +30,7 @@ Release builds are ad-hoc signed and are not Apple-notarized. macOS may require 
 Install Xcode or the Xcode Command Line Tools with Swift 6 or later, then run:
 
 ```sh
-swift test --disable-xctest
+./scripts/test.sh
 ./scripts/build-app.sh
 open dist/Whitescreen.app
 ```
