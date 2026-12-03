@@ -23,6 +23,8 @@ The range runs from 9000 K to 1800 K, with neutral white at 6500 K. These are vi
 
 Download the universal Mac ZIP from [Releases](https://github.com/mihatm8/whitescreen/releases/latest), extract it, and move **Whitescreen.app** to Applications. Requires macOS 13 or newer and supports Apple silicon and Intel Macs.
 
+The app runs natively on both Apple silicon and Intel Macs, without Rosetta. Packaging verifies both architectures and requires native execution when macOS opens the app.
+
 Release builds are ad-hoc signed and are not Apple-notarized. macOS may require you to allow the first launch in **System Settings → Privacy & Security → Open Anyway**.
 
 ## Build

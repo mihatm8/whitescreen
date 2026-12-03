@@ -16,8 +16,8 @@ build_swift() {
 }
 
 BUILD_ARCH="${1:-native}"
-APP_VERSION="${APP_VERSION:-1.0.0}"
-APP_BUILD="${APP_BUILD:-1}"
+APP_VERSION="${APP_VERSION:-1.0.1}"
+APP_BUILD="${APP_BUILD:-2}"
 APP_PATH="$PROJECT_DIR/dist/Whitescreen.app"
 
 if [[ "$BUILD_ARCH" != "native" && "$BUILD_ARCH" != "universal" ]]; then
@@ -36,15 +36,36 @@ if [[ "$BUILD_ARCH" == "universal" ]]; then
     INTEL_BIN="$(build_swift --configuration release --arch x86_64 --scratch-path .build/x86_64 --show-bin-path)"
     lipo -create "$ARM_BIN/Whitescreen" "$INTEL_BIN/Whitescreen" \
         -output "$APP_PATH/Contents/MacOS/Whitescreen"
+    for ARCH in arm64 x86_64; do
+        lipo "$APP_PATH/Contents/MacOS/Whitescreen" -verify_arch "$ARCH"
+    done
 else
-    build_swift --configuration release --product Whitescreen
-    BIN_DIR="$(build_swift --configuration release --show-bin-path)"
+    NATIVE_ARCH="$(uname -m)"
+    # Select Apple silicon even if this shell was launched under Rosetta.
+    if [[ "$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null || true)" == "1" ]]; then
+        NATIVE_ARCH="arm64"
+    fi
+    case "$NATIVE_ARCH" in
+        arm64|x86_64) ;;
+        *) echo "Unsupported Mac architecture: $NATIVE_ARCH" >&2; exit 1 ;;
+    esac
+    build_swift --configuration release --product Whitescreen --arch "$NATIVE_ARCH"
+    BIN_DIR="$(build_swift --configuration release --arch "$NATIVE_ARCH" --show-bin-path)"
     cp "$BIN_DIR/Whitescreen" "$APP_PATH/Contents/MacOS/Whitescreen"
+    lipo "$APP_PATH/Contents/MacOS/Whitescreen" -verify_arch "$NATIVE_ARCH"
 fi
 
 cp Resources/Info.plist "$APP_PATH/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $APP_VERSION" "$APP_PATH/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $APP_BUILD" "$APP_PATH/Contents/Info.plist"
+
+plutil -lint "$APP_PATH/Contents/Info.plist"
+if [[ "$(/usr/libexec/PlistBuddy -c 'Print :LSRequiresNativeExecution' "$APP_PATH/Contents/Info.plist")" != "true" ]] ||
+   [[ "$(/usr/libexec/PlistBuddy -c 'Print :LSArchitecturePriority:0' "$APP_PATH/Contents/Info.plist")" != "arm64" ]] ||
+   [[ "$(/usr/libexec/PlistBuddy -c 'Print :LSArchitecturePriority:1' "$APP_PATH/Contents/Info.plist")" != "x86_64" ]]; then
+    echo "App metadata must require native execution and prefer arm64, then x86_64." >&2
+    exit 1
+fi
 
 ICON_DIR="$PROJECT_DIR/.build/icon"
 mkdir -p "$ICON_DIR/AppIcon.iconset"
@@ -60,7 +81,6 @@ iconutil -c icns "$ICON_DIR/AppIcon.iconset" -o "$APP_PATH/Contents/Resources/Ap
 
 codesign --force --sign - --timestamp=none "$APP_PATH"
 codesign --verify --strict "$APP_PATH"
-plutil -lint "$APP_PATH/Contents/Info.plist"
 
 ZIP_NAME="Whitescreen-macOS-${BUILD_ARCH}.zip"
 ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$PROJECT_DIR/dist/$ZIP_NAME"
