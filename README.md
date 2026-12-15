@@ -1,6 +1,6 @@
 # Whitescreen
 
-A small native Mac app that turns your screen into a white light source, inspired by [whitescreen.online](https://whitescreen.online). One slider moves from cool white through neutral white to a warm nightlight.
+A small native Mac app that turns your screen into a white light source, inspired by [whitescreen.online](https://whitescreen.online). A temperature slider moves from cool white through neutral white to a warm nightlight, while a separate brightness slider controls the light level.
 
 Whitescreen fills the display using an ordinary window on your current desktop. It never enters macOS full screen or creates a separate Space. Restore the window whenever you want to keep it alongside other apps.
 
@@ -9,15 +9,17 @@ Whitescreen fills the display using an ordinary window on your current desktop. 
 ## Use
 
 - Drag the temperature slider or choose **Cool**, **Neutral**, or **Nightlight**.
+- Drag the brightness slider independently from **0%** (black) to **100%** (the selected tint at full brightness).
 - Press **F** or **⌘ Return** to switch between a screen-filling and regular window.
 - Press **Esc** to restore the regular window.
-- Press **H** to hide or show the controls; click anywhere to bring hidden controls back.
+- Press **H** to hide or show both sliders and the other controls; click anywhere to bring hidden controls back.
 - Press **← / →** to adjust the temperature; **1 / 2 / 3** select the presets.
+- Press **↑ / ↓** to adjust brightness in 1% steps, or hold **Shift** for 5% steps.
 - Press **⌘ Q** to quit.
 
-Your last temperature is remembered between launches. The app works entirely offline.
+Your last temperature and brightness are remembered between launches. The app works entirely offline.
 
-The range runs from 9000 K to 1800 K, with neutral white at 6500 K. These are visual approximations, not calibrated light measurements. Display settings, True Tone, and Night Shift affect the result. Whitescreen does not change your display brightness or system color settings.
+The temperature range runs from 9000 K to 1800 K, with neutral white at 6500 K. These are visual approximations, not calibrated light measurements. Display settings, True Tone, and Night Shift affect the result. The brightness slider dims the app's light without changing your display's hardware brightness or system color settings.
 
 ## Download
 

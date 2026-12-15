@@ -16,8 +16,8 @@ build_swift() {
 }
 
 BUILD_ARCH="${1:-native}"
-APP_VERSION="${APP_VERSION:-1.0.1}"
-APP_BUILD="${APP_BUILD:-2}"
+APP_VERSION="${APP_VERSION:-1.1.0}"
+APP_BUILD="${APP_BUILD:-3}"
 APP_PATH="$PROJECT_DIR/dist/Whitescreen.app"
 
 if [[ "$BUILD_ARCH" != "native" && "$BUILD_ARCH" != "universal" ]]; then

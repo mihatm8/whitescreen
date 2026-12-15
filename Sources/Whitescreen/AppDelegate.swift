@@ -39,15 +39,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.collectionBehavior = [.fullScreenNone]
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.backgroundColor = .white
         window.appearance = NSAppearance(named: .aqua)
         canvas = LightCanvas(frame: NSRect(origin: .zero, size: restoredFrame.size))
-        let saved = UserDefaults.standard.object(forKey: "temperaturePosition") as? Double
-        canvas.temperature = Temperature(position: isSmokeTest ? 0.5 : (saved ?? 0.5))
-        canvas.onTemperatureChange = { [weak self] position in
-            guard let self else { return }
-            if !self.isSmokeTest { UserDefaults.standard.set(position, forKey: "temperaturePosition") }
+        if !isSmokeTest {
+            let defaults = UserDefaults.standard
+            defaults.register(defaults: ["temperaturePosition": 0.5, "brightness": 1.0])
+            canvas.temperature = Temperature(position: defaults.double(forKey: "temperaturePosition"))
+            canvas.brightness = Brightness(level: defaults.double(forKey: "brightness"))
+            canvas.onTemperatureChange = { defaults.set($0, forKey: "temperaturePosition") }
+            canvas.onBrightnessChange = { defaults.set($0, forKey: "brightness") }
         }
+        window.backgroundColor = canvas.lightColor.nsColor
         canvas.onToggleFill = { [weak self] in self?.toggleFill(nil) }
         canvas.onToggleControls = { [weak self] in self?.toggleControls(nil) }
         canvas.onClose = { NSApp.terminate(nil) }
@@ -139,9 +141,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if canvas.controlsHidden { toggleControls(nil) }
             return true
         case 123, 124, 125, 126:
-            let direction = event.keyCode == 123 || event.keyCode == 126 ? -1.0 : 1.0
-            let amount = flags.contains(.shift) ? 0.05 : 0.01
-            canvas.setTemperature(Temperature(position: canvas.temperature.position + direction * amount))
+            let horizontal = event.keyCode == 123 || event.keyCode == 124
+            let direction = event.keyCode == 123 || event.keyCode == 125 ? -1.0 : 1.0
+            let step = direction * (flags.contains(.shift) ? 0.05 : 0.01)
+            let brightnessFocused = !canvas.controlsHidden && window.firstResponder === canvas.brightnessSlider
+            if horizontal && !brightnessFocused {
+                canvas.setTemperature(Temperature(position: canvas.temperature.position + step))
+            } else {
+                let percent = ((canvas.brightness.level + step) * 100).rounded()
+                canvas.setBrightness(Brightness(level: percent / 100))
+            }
             return true
         default:
             switch event.charactersIgnoringModifiers?.lowercased() {
@@ -214,8 +223,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         checks["controlsCanHide"] = canvas.controlsHidden && canvas.panel.isHidden
         toggleControls(nil)
         checks["controlsCanReturn"] = !canvas.controlsHidden && !canvas.panel.isHidden
-        func press(_ key: UInt16, _ characters: String) {
-            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+        func press(_ key: UInt16, _ characters: String, flags: NSEvent.ModifierFlags = []) {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
                 timestamp: 0, windowNumber: window.windowNumber, context: nil,
                 characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: key)!
             window.sendEvent(event)
@@ -228,22 +237,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         canvas.setTemperature(.neutral)
         press(124, "\u{f703}")
         checks["arrowShortcut"] = abs(canvas.temperature.position - 0.51) < 0.0001
+        checks["defaultBrightness"] = canvas.brightness == .full && canvas.brightnessSlider.doubleValue == 1
+        let previousTemperature = canvas.temperature
+        canvas.brightnessSlider.doubleValue = 0.5
+        canvas.brightnessSlider.sendAction(canvas.brightnessSlider.action, to: canvas.brightnessSlider.target)
+        checks["brightnessSliderDimsLight"] = canvas.lightColor.red == 0.5 && canvas.temperature == previousTemperature
+        press(4, "h")
+        press(125, "\u{f701}")
+        checks["dimWithControlsHidden"] = canvas.controlsHidden && canvas.brightnessSlider.doubleValue == 0.49
+        press(126, "\u{f700}", flags: .shift)
+        checks["shiftBrightensFivePercent"] = canvas.brightnessSlider.doubleValue == 0.54 && canvas.temperature == previousTemperature
+        press(4, "h")
         for (key, characters, value) in [(UInt16(18), "1", Temperature.cool), (19, "2", .neutral), (20, "3", .nightlight)] {
             press(key, characters)
-            checks["presetShortcut\(characters)"] = canvas.temperature == value
+            checks["presetShortcut\(characters)"] = canvas.temperature == value && canvas.brightness.level == 0.54
         }
+        canvas.setBrightness(Brightness(level: 0))
+        press(125, "\u{f701}")
+        checks["zeroBrightnessIsBlack"] = canvas.lightColor == WhiteLightCore.RGBColor(red: 0, green: 0, blue: 0)
+        checks["dimPanelAtZero"] = canvas.panel.isDark
+        canvas.setBrightness(.full)
+        press(126, "\u{f700}")
+        checks["fullBrightnessPreservesTint"] = canvas.lightColor == Temperature.nightlight.rgb && !canvas.panel.isDark
         let previewFrame = window.frame
         window.setContentSize(NSSize(width: 600, height: 400))
         canvas.layoutSubtreeIfNeeded()
         checks["controlsFitSmallWindow"] = canvas.bounds.contains(canvas.panel.frame)
+            && canvas.panel.bounds.contains(canvas.brightnessSlider.frame)
+            && canvas.slider.frame.maxY < canvas.brightnessSlider.frame.minY
         window.setFrame(previewFrame, display: true)
         if let index = CommandLine.arguments.firstIndex(of: "--preview-dir"), CommandLine.arguments.count > index + 1 {
             let directory = URL(fileURLWithPath: CommandLine.arguments[index + 1], isDirectory: true)
             do {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 var renderedCount = 0
-                for (name, temperature) in [("neutral", Temperature.neutral), ("cool", .cool), ("nightlight", .nightlight)] {
+                let previews: [(String, Temperature, Double)] = [
+                    ("neutral", .neutral, 1), ("cool", .cool, 1), ("nightlight", .nightlight, 1),
+                    ("dim", .nightlight, 0.35), ("black", .neutral, 0), ("half", .neutral, 0.5)
+                ]
+                for (name, temperature, level) in previews {
                     canvas.setTemperature(temperature)
+                    canvas.setBrightness(Brightness(level: level))
                     canvas.layoutSubtreeIfNeeded()
                     canvas.displayIfNeeded()
                     guard let bitmap = canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds) else { continue }
@@ -253,7 +287,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                         renderedCount += 1
                     }
                 }
-                checks["renderedPreviews"] = renderedCount == 3
+                checks["renderedPreviews"] = renderedCount == previews.count
             } catch { checks["renderedPreviews"] = false }
         }
         let data = try! JSONSerialization.data(withJSONObject: checks, options: [.prettyPrinted, .sortedKeys])
